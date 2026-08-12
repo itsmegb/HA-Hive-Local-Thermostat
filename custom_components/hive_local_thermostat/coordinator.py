@@ -386,6 +386,21 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ),
                 )
             return True
+        if (
+            self.heat_boost
+            and reported_boost_remaining_heat <= 0
+            and self.heat_boost_started
+            and self.heat_boost_started_duration > 0
+        ):
+            # SLR2 heat channel echoes temperature_setpoint_hold_duration_heat as 0
+            # for the whole boost (not just the near-zero overflow case above) —
+            # fall back to local elapsed-time tracking instead of trusting it.
+            # No resend/timer reset here, just a local recompute each message.
+            elapsed = (utcnow() - self.heat_boost_started).total_seconds() / 60
+            self.heat_boost_remaining = max(
+                0, int(self.heat_boost_started_duration - elapsed)
+            )
+            return False
         self.heat_boost_remaining = reported_boost_remaining_heat
         return False
 
@@ -411,6 +426,18 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.hass, self.async_water_boost(self.water_boost_remaining)
                 )
             return True
+        if (
+            self.water_boost
+            and reported_boost_remaining_water <= 0
+            and self.water_boost_started
+            and self.water_boost_started_duration > 0
+        ):
+            # Same fallback as correct_heat_boost, for the water channel.
+            elapsed = (utcnow() - self.water_boost_started).total_seconds() / 60
+            self.water_boost_remaining = max(
+                0, int(self.water_boost_started_duration - elapsed)
+            )
+            return False
         self.water_boost_remaining = reported_boost_remaining_water
         return False
 
