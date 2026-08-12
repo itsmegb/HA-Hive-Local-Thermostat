@@ -2,16 +2,16 @@
   "domain": "hive_local_thermostat",
   "name": "Hive Local Thermostat",
   "codeowners": [
-    "@spants"
+    "@itsmegb"
   ],
   "config_flow": true,
   "dependencies": [
     "mqtt"
   ],
-  "documentation": "https://github.com/spants/HA-Hive-Local-Thermostat",
+  "documentation": "https://github.com/itsmegb/HA-Hive-Local-Thermostat",
   "integration_type": "device",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/spants/HA-Hive-Local-Thermostat/issues",
+  "issue_tracker": "https://github.com/itsmegb/HA-Hive-Local-Thermostat/issues",
   "requirements": [ ],
-  "version": "2.2.4"
+  "version": "2.2.5"
 }
