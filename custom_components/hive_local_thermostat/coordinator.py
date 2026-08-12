@@ -482,6 +482,27 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         LOGGER.debug("Sending to %s message %s", self.topic_set, payload)
         await mqtt_client.async_publish(self.hass, self.topic_set, payload)
 
+    async def _async_publish_get(self, payload: str) -> None:
+        """Publish MQTT get message to request a fresh reading."""
+        LOGGER.debug("Sending to %s message %s", self.topic_get, payload)
+        await mqtt_client.async_publish(self.hass, self.topic_get, payload)
+
+    async def async_periodic_refresh(self, _now: datetime | None = None) -> None:
+        """Request fresh values for attributes the SLR2 doesn't proactively report.
+
+        local_temperature_heat/_water and running_state_heat/_water only
+        update on an explicit get request, not on their own — without this,
+        entities backed by them can sit on a stale value indefinitely.
+        """
+        if self.model == MODEL_SLR2:
+            payload = (
+                r'{"local_temperature_heat":"","local_temperature_water":"",'
+                r'"running_state_heat":"","running_state_water":""}'
+            )
+        else:
+            payload = r'{"local_temperature":"","running_state":""}'
+        await self._async_publish_get(payload)
+
     async def async_water_boost(
         self, boost_duration_minutes: int | None = None
     ) -> None:

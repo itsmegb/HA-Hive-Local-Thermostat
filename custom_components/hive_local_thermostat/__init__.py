@@ -7,6 +7,7 @@ https://github.com/spants/HA-Hive-Local-Thermostat
 from __future__ import annotations
 
 from asyncio import sleep
+from datetime import timedelta
 
 from awesomeversion.awesomeversion import AwesomeVersion
 
@@ -17,6 +18,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .common import HiveConfigEntry, HiveData
@@ -117,6 +119,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: HiveConfigEntry) -> bool
     payload = r'{"system_mode":""}'
     LOGGER.debug("Sending to %s/get message %s", coordinator.topic, payload)
     await mqtt_client.async_publish(hass, coordinator.topic_get, payload)
+
+    # Periodically re-request local_temperature_heat/_water and
+    # running_state_heat/_water — the SLR2 doesn't proactively report these
+    # on their own, only on an explicit get, so without this they can sit on
+    # a stale value indefinitely (e.g. running_state showing idle while the
+    # boiler is genuinely firing).
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, coordinator.async_periodic_refresh, timedelta(seconds=60)
+        )
+    )
 
     entry.async_on_unload(entry.add_update_listener(config_entry_update_listener))
 
