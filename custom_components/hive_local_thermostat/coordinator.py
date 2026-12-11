@@ -57,6 +57,12 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     water_boost_started_duration: int = 0
     heat_boost_remaining: int = 0
     water_boost_remaining: int = 0
+    # Duration of the boost HA last requested. Unlike *_boost_started_duration
+    # this is not cleared by a non-boost MQTT message, so a message landing
+    # between the boost command and the device's emergency_heating echo
+    # doesn't make the countdown fall back to the configured default.
+    heat_boost_requested_duration: int | None = None
+    water_boost_requested_duration: int | None = None
 
     pre_boost_hvac_mode: HVACMode | None = None
     pre_boost_occupied_heating_setpoint_heat: float | None = None
@@ -396,7 +402,9 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # boost duration as a best-effort baseline rather than showing 0.
             if not self.heat_boost_started or self.heat_boost_started_duration <= 0:
                 self.heat_boost_started = utcnow()
-                self.heat_boost_started_duration = int(self.heating_boost_duration)
+                self.heat_boost_started_duration = int(
+                    self.heat_boost_requested_duration or self.heating_boost_duration
+                )
             elapsed = (utcnow() - self.heat_boost_started).total_seconds() / 60
             self.heat_boost_remaining = max(
                 0, int(self.heat_boost_started_duration - elapsed)
@@ -431,7 +439,9 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Same fallback as correct_heat_boost, for the water channel.
             if not self.water_boost_started or self.water_boost_started_duration <= 0:
                 self.water_boost_started = utcnow()
-                self.water_boost_started_duration = int(self.water_boost_duration)
+                self.water_boost_started_duration = int(
+                    self.water_boost_requested_duration or self.water_boost_duration
+                )
             elapsed = (utcnow() - self.water_boost_started).total_seconds() / 60
             self.water_boost_remaining = max(
                 0, int(self.water_boost_started_duration - elapsed)
@@ -442,6 +452,9 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def record_heat_boost_state(self) -> None:
         """Record and track boost state for heating."""
+        if self.heat_boost:
+            # The device has confirmed the boost; the request has been consumed.
+            self.heat_boost_requested_duration = None
         if self.heat_boost and self.heat_boost_remaining > 0:
             # Boost is active, record the start time if not already recorded
             if not self.heat_boost_started:
@@ -464,6 +477,9 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def record_water_boost_state(self) -> None:
         """Record and track boost state for water."""
+        if self.water_boost:
+            # The device has confirmed the boost; the request has been consumed.
+            self.water_boost_requested_duration = None
         if self.water_boost and self.water_boost_remaining > 0:
             # Water boost is active, record the start time if not already recorded
             if not self.water_boost_started:
@@ -534,6 +550,7 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.water_boost = True
         self.water_boost_started = utcnow()
         self.water_boost_started_duration = int(duration)
+        self.water_boost_requested_duration = int(duration)
 
         await self._async_publish_set(payload)
 
@@ -598,6 +615,7 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.heat_boost = True
         self.heat_boost_started = utcnow()
         self.heat_boost_started_duration = int(duration)
+        self.heat_boost_requested_duration = int(duration)
 
         await self._async_publish_set(payload)
 
