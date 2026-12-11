@@ -429,10 +429,7 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return True
         if self.water_boost and reported_boost_remaining_water <= 0:
             # Same fallback as correct_heat_boost, for the water channel.
-            if (
-                not self.water_boost_started
-                or self.water_boost_started_duration <= 0
-            ):
+            if not self.water_boost_started or self.water_boost_started_duration <= 0:
                 self.water_boost_started = utcnow()
                 self.water_boost_started_duration = int(self.water_boost_duration)
             elapsed = (utcnow() - self.water_boost_started).total_seconds() / 60
@@ -493,15 +490,32 @@ class HiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         local_temperature_heat/_water and running_state_heat/_water only
         update on an explicit get request, not on their own — without this,
         entities backed by them can sit on a stale value indefinitely.
+
+        While a boost is active, also re-read system_mode and
+        temperature_setpoint_hold. The device does not report the end of a
+        boost on its own, so Zigbee2MQTT keeps serving "emergency_heating"
+        from its cache and the water mode select / climate preset stay on
+        boost after the boost has finished.
         """
         if self.model == MODEL_SLR2:
-            payload = (
-                r'{"local_temperature_heat":"","local_temperature_water":"",'
-                r'"running_state_heat":"","running_state_water":""}'
-            )
+            attributes = [
+                "local_temperature_heat",
+                "local_temperature_water",
+                "running_state_heat",
+                "running_state_water",
+            ]
+            if self.heat_boost:
+                attributes += ["system_mode_heat", "temperature_setpoint_hold_heat"]
+            if self.water_boost:
+                attributes += [
+                    "system_mode_water",
+                    "temperature_setpoint_hold_water",
+                ]
         else:
-            payload = r'{"local_temperature":"","running_state":""}'
-        await self._async_publish_get(payload)
+            attributes = ["local_temperature", "running_state"]
+            if self.heat_boost:
+                attributes += ["system_mode", "temperature_setpoint_hold"]
+        await self._async_publish_get(json.dumps(dict.fromkeys(attributes, "")))
 
     async def async_water_boost(
         self, boost_duration_minutes: int | None = None
